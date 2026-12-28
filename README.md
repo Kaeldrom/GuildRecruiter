@@ -6,7 +6,7 @@ A World of Warcraft: Forever addon that makes guild recruiting simple. It adds o
 - **Replies**: everyone who answered, with buttons to invite them and welcome them in guild chat.
 - **Messages**: write up to three whispers, a channel post and a welcome message. `{first}`, `{name}` and `{guild}` are filled in for you.
 - **Results**: whispers, replies, invites and joins for each recruiting wave, and which whisper works best.
-- **Never contact**: everyone nobody should message, who added them and when, with an **Allow again** button.
+- **Never contact**: everyone nobody should message, who added them and when, with **Whisper** and **Allow again** buttons. It only stops recruiting messages: it never ignores anyone, and you can still whisper them yourself.
 
 ## Who can use it
 

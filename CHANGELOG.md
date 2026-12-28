@@ -1,3 +1,7 @@
+## 1.2.1 - 2026-12-28
+
+- **Never contact** only stops recruiting messages. The page now has a **Whisper** button, so you can still talk to people on it yourself, and the wording says so.
+
 ## 1.2.0 - 2026-12-28
 
 - **Connect** (optional): recruiters who are never online together now share one list. Who was contacted, never contact and allowed again go to your guild's private list when you log out or `/reload`, and are there when the next recruiter logs in. It needs a Windows PC and a personal code from whoever runs the list.

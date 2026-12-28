@@ -2,7 +2,7 @@
 -- Every search, whisper, channel post and invite is one click by you. Nothing is sent in the background.
 local R = {}
 GuildRecruiter = R
-R.version = "1.2.0"
+R.version = "1.2.1"
 
 local DAY = 86400
 R.REPLY_WINDOW = 30 * DAY     -- a whisper from someone we messaged counts as a reply for this long
@@ -403,7 +403,7 @@ end
 local function taken(g, name)
     local p = g.people[R.Key(name)]
     if p and (p.dnc or p.t or p.invitedAt or p.joinedAt) then
-        return name .. (p.dnc and " is on your never-contact list." or " was already contacted" .. (p.by and " by " .. p.by or "") .. ".")
+        return name .. (p.dnc and " is on the never-contact list, so the addon won't send them a recruiting message. You can still whisper them yourself." or " was already contacted" .. (p.by and " by " .. p.by or "") .. ".")
     end
 end
 
