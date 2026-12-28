@@ -141,7 +141,7 @@ function UI.BuildFind(p)
             r.done:SetText("Sent")
         else
             r.send:Show()
-            r.send:SetText(f.failed and "Offline, retry" or "Whisper")
+            r.send:SetText(f.claim and "Checking..." or f.failed and "Offline, retry" or "Whisper")
             r.done:SetText("")
         end
     end)
@@ -482,26 +482,85 @@ function UI.RefreshResults(g)
         and g.imported .. " players contacted through Banner Call were carried over, so they won't be messaged again." or "")
 end
 
+---------------------------------------------------------------- never contact
+function UI.BuildBlocked(p)
+    header(p, 0, 0, 200, "Player")
+    header(p, 200, 0, 180, "Blocked by")
+    header(p, 380, 0, 100, "When")
+    header(p, 480, 0, 108, "")
+    UI.blockedList = T.List(p, PAGE_W, 15, function(b)
+        local r = rowBase(b)
+        r.name = cell(r, 8, 188)
+        r.by = cell(r, 208, 168)
+        r.when = cell(r, 388, 88, "LEFT", "GameFontDisableSmall")
+        r.allow = button(r, "Allow again", 96, function() if r.p then R.Allow(r.p.name) end end)
+        r.allow:SetSize(96, 18)
+        r.allow:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+        tooltip(r.allow, function(_, tt)
+            tt:AddLine("Allow again")
+            tt:AddLine("Takes them off every recruiter's list, so they can be whispered again.", 1, 1, 1, true)
+        end)
+        return r
+    end, function(r, x)
+        r.p = x
+        r.name:SetText(x.name)
+        r.name:SetTextColor(classColor(x.class))
+        r.by:SetText(x.dncBy or x.by or "Unknown")
+        r.when:SetText(x.dnc > 0 and ago(x.dnc) or "")
+    end, "Nobody is blocked. Right-click a player on the other pages and choose Never contact to add them here.")
+    UI.blockedList.box:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -20)
+end
+
+function UI.RefreshBlocked()
+    local list = R.Blocked()
+    UI.blockedList:SetData(list)
+    R.page.foot:SetText(#list > 0 and plural(#list, "player") .. " nobody recruiting for the guild will whisper" or "")
+end
+
+-- Covers the page for ranks that don't recruit.
+function UI.BuildLock(p)
+    local l = CreateFrame("Frame", nil, p.frame)
+    l:SetPoint("TOPLEFT", p.frame, "TOPLEFT", 0, 0)
+    l:SetPoint("BOTTOMRIGHT", p.frame, "BOTTOMRIGHT", 0, 0)
+    l:SetFrameLevel(1400)
+    l:EnableMouse(true)
+    solid(l, "BACKGROUND", 0.06, 0.06, 0.06, 1):SetAllPoints()
+    l.text = text(l, "GameFontNormal", "CENTER")
+    l.text:SetPoint("CENTER", l, "CENTER", 0, 20)
+    l.text:SetWidth(420)
+    l.text:SetWordWrap(true)
+    l:Hide()
+    UI.lock = l
+end
+
 ---------------------------------------------------------------- the page
 R.page = T.NewPage({
     name = "Guild Recruiter", frameName = "GuildRecruiterFrame", order = 20,
     icon = "Interface\\Icons\\INV_BannerPVP_01",
-    tabs = { { "find", "Find players" }, { "replies", "Replies" }, { "messages", "Messages" }, { "results", "Results" } },
+    tabs = { { "find", "Find players" }, { "replies", "Replies" }, { "messages", "Messages" }, { "results", "Results" }, { "blocked", "Never contact" } },
     onTab = function() if R.page then R.Badge() end end,
     build = function(p)
         UI.BuildFind(p.pages.find)
         UI.BuildReplies(p.pages.replies)
         UI.BuildMessages(p.pages.messages)
         UI.BuildResults(p.pages.results)
+        UI.BuildBlocked(p.pages.blocked)
+        UI.BuildLock(p)
     end,
     refresh = function(p)
         local g = R.G()
-        if not g then p.foot:SetText("You are not in a guild.") return end
+        if not g or not R.CanUse() then
+            UI.lock.text:SetText(g and R.LOCKED or "You are not in a guild.")
+            UI.lock:Show()
+            return
+        end
+        UI.lock:Hide()
         local _, waiting = R.Replies()
         p:SetTabText("replies", waiting > 0 and "Replies (" .. waiting .. ")" or "Replies")
         if p.tab == "find" then UI.RefreshFind(g)
         elseif p.tab == "replies" then UI.RefreshReplies()
         elseif p.tab == "messages" then UI.RefreshMessages(g)
+        elseif p.tab == "blocked" then UI.RefreshBlocked()
         else UI.RefreshResults(g) end
     end,
 })

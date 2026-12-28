@@ -2,7 +2,7 @@
 -- Every search, whisper, channel post and invite is one click by you. Nothing is sent in the background.
 local R = {}
 GuildRecruiter = R
-R.version = "1.0.0"
+R.version = "1.1.0"
 
 local DAY = 86400
 R.REPLY_WINDOW = 30 * DAY     -- a whisper from someone we messaged counts as a reply for this long
@@ -55,7 +55,7 @@ end
 function R.Badge()
     local b = R.page.sideTab
     if not b then return end
-    local _, n = R.Replies()
+    local n = R.CanUse() and select(2, R.Replies()) or 0
     b.count:SetText(n > 0 and tostring(n) or "")
 end
 
@@ -82,6 +82,60 @@ function R.Me()
     return first
 end
 
+---------------------------------------------------------------- who may use it
+-- The guild master, officers, and any rank with "Officer" or "Recruiter" in its name.
+-- Officers are ranks that can read and write officer chat, so renamed officer ranks work too.
+R.LOCKED = "Guild Recruiter is for the guild master, officers and recruiter ranks."
+
+function R.RankAllowed(rank, index)
+    if index == 0 then return true end
+    local name = safe(rank) and type(rank) == "string" and rank:lower() or ""
+    if name:find("officer", 1, true) or name:find("recruiter", 1, true) then return true end
+    if safe(index) and type(index) == "number" and C_GuildInfo and C_GuildInfo.GuildControlGetRankFlags then
+        local ok, flags = pcall(C_GuildInfo.GuildControlGetRankFlags, index + 1)
+        if ok and type(flags) == "table" and safe(flags[3]) and safe(flags[4]) and flags[3] and flags[4] then return true end
+    end
+    return false
+end
+
+function R.CanUse()
+    if not R.GuildName() then return false end
+    local _, rank, index = GetGuildInfo("player")
+    return R.RankAllowed(rank, index)
+end
+
+function R.Locked()
+    if R.CanUse() then return false end
+    R.Print(R.GuildName() and R.LOCKED or "You are not in a guild.")
+    return true
+end
+
+local roster
+function R.AskRoster()
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+end
+
+local function readRoster()
+    roster = {}
+    for i = 1, GetNumGuildMembers and GetNumGuildMembers() or 0 do
+        local name, rank, index = GetGuildRosterInfo(i)
+        if safe(name) and type(name) == "string" and name ~= "" then roster[R.Key(name)] = { rank = rank, index = index } end
+    end
+end
+
+function R.RosterReady()
+    if not roster or not next(roster) then readRoster() end
+    return next(roster) ~= nil
+end
+
+function R.MemberAllowed(name)
+    if not R.RosterReady() then return false end
+    local m = roster[R.Key(name)]
+    if m and R.RankAllowed(m.rank, m.index) then return true end
+    if not m then R.AskRoster() end      -- joined moments ago, perhaps
+    return false
+end
+
 ---------------------------------------------------------------- saved data
 function R.DB()
     GuildRecruiterDB = GuildRecruiterDB or { guilds = {} }
@@ -102,6 +156,9 @@ function R.G()
         R.Import(g, name)
     end
     g.search = g.search or {}
+    g.allowed = g.allowed or {}     -- players taken off the lists again, so an older block can't come back
+    g.void = g.void or {}           -- whispers that never arrived
+    g.sync = g.sync or {}           -- how far we've caught up with each recruiter
     for k, v in pairs(DEFAULTS) do if g.search[k] == nil then g.search[k] = v end end
     if not g.text then
         g.text = { whispers = {}, post = TEMPLATES.post, welcome = TEMPLATES.welcome }
@@ -124,7 +181,7 @@ function R.Import(g, guild)
                     local name = type(c.name) == "string" and c.name or key
                     local k = R.Key(name)
                     if not g.people[k] then
-                        g.people[k] = { name = name, t = at or 0, by = type(c.owner) == "string" and c.owner or nil,
+                        g.people[k] = { name = name, t = at or 0, u = R.Now(), by = type(c.owner) == "string" and c.owner or nil,
                                         dnc = c.dnc and (at or R.Now()) or nil, old = true, mine = true }
                         n = n + 1
                     end
@@ -145,6 +202,12 @@ function R.Person(g, name)
         g.people[key] = p
     end
     return p, key
+end
+
+-- The time to record for something done now: always later than the moment this player was last allowed again.
+function R.Stamp(g, key)
+    local a = g.allowed[key]
+    return math.max(R.Now(), a and a.t + 1 or 0)
 end
 
 ---------------------------------------------------------------- waves
@@ -237,6 +300,7 @@ function R.ResetSearch()
 end
 
 function R.Search()
+    if R.Locked() then return false end
     local g = R.G()
     if not g or not C_FriendList or not C_FriendList.SendWho then return false end
     local t = R.Now()
@@ -335,16 +399,44 @@ function R.Candidates()
 end
 
 ---------------------------------------------------------------- whispering
+-- Why this player can't be whispered, if they can't.
+local function taken(g, name)
+    local p = g.people[R.Key(name)]
+    if p and (p.dnc or p.t or p.invitedAt or p.joinedAt) then
+        return name .. (p.dnc and " is on your never-contact list." or " was already contacted" .. (p.by and " by " .. p.by or "") .. ".")
+    end
+end
+
+-- With other recruiters around, tell them first and wait a second, in case they clicked the same player.
 function R.Whisper(f)
+    if R.Locked() then return false end
+    local g = R.G()
+    if not g or f.sent or f.claim then return false end
+    local why = taken(g, f.name)
+    local by = not why and R.ClaimedBy and R.ClaimedBy(R.Key(f.name))
+    if by then why = by .. " is already whispering " .. f.name .. "." end
+    if why then R.Print(why) return false end
+    if not R.HasPeers or not R.HasPeers() then return R.Deliver(f) end
+    f.claim = true
+    R.Claim(f.name)
+    C_Timer.After(1, function()
+        if not f.claim then return end
+        f.claim = nil
+        R.Deliver(f)
+        R.Refresh()
+    end)
+    R.Refresh()
+    return true
+end
+
+function R.Deliver(f)
     local g, guild = R.G()
-    if not g or f.sent then return false end
+    if not g or f.sent or R.Locked() then return false end
     local ok, why = R.CanChat()
     if not ok then R.Print(why) return false end
-    local p, key = g.people[R.Key(f.name)], R.Key(f.name)
-    if p and (p.dnc or p.t or p.invitedAt or p.joinedAt) then
-        R.Print(f.name .. (p.dnc and " is on your never-contact list." or " was already contacted" .. (p.by and " by " .. p.by or "") .. "."))
-        return false
-    end
+    local key = R.Key(f.name)
+    why = taken(g, f.name)
+    if why then R.Print(why) return false end
     local i = R.NextMessage(g)
     if not i then R.Print("Write a recruitment message on the Messages tab first.") return false end
     local text, bad = R.Encode(R.Fill(g.text.whispers[i], f.name, guild))
@@ -352,9 +444,9 @@ function R.Whisper(f)
     send(text, "WHISPER", f.name)
     local w = R.Wave(g, true)
     w.sent = w.sent + 1
-    g.people[key] = { name = f.name, class = f.class, lvl = f.lvl, t = R.Now(), by = R.Me(), msg = i, wave = w.id, src = "whisper", mine = true }
+    g.people[key] = { name = f.name, class = f.class, lvl = f.lvl, t = R.Stamp(g, key), u = R.Now(), by = R.Me(), msg = i, wave = w.id, src = "whisper", mine = true }
     f.sent, f.failed = true, nil
-    if R.Share then R.Share("C", g.people[key]) end
+    if R.Share then R.Share("C", f.name, g.people[key].t, R.Me()) end
     R.Refresh()
     return true
 end
@@ -382,6 +474,7 @@ function R.OnSystem(msg)
     local t = R.Now()
     local name = match(msg, { "ERR_CHAT_PLAYER_NOT_FOUND_S" })
     if name then
+        if R.DropPeer then R.DropPeer(name) end
         local key = R.Key(name)
         local p = g.people[key]
         -- They had logged off: take the whisper back so they can be messaged another day.
@@ -389,7 +482,8 @@ function R.OnSystem(msg)
             count(g, p, "sent", -1); count(g, p, "failed")
             g.people[key] = nil
             if R.found[key] then R.found[key].sent, R.found[key].failed = nil, true end
-            if R.Share then R.Share("X", p) end
+            g.void[key] = { name = p.name, t = p.t, u = t }
+            if R.Share then R.Share("X", p.name, p.t) end
             R.Refresh()
         end
         return
@@ -435,7 +529,7 @@ local function known(name, guid)
 end
 
 function R.OnWhisper(msg, author, guid)
-    if not safe(msg) or not safe(author) or type(author) ~= "string" then return end
+    if not safe(msg) or not safe(author) or type(author) ~= "string" or not R.CanUse() then return end
     local g = R.G()
     if not g then return end
     local t, key = R.Now(), R.Key(author)
@@ -446,9 +540,9 @@ function R.OnWhisper(msg, author, guid)
         -- A stranger whispering soon after a channel post is probably answering it.
         if not g.lastPost or t - g.lastPost > R.POST_WINDOW or known(author, guid) then return end
         local w = R.Wave(g, true)
-        p = { name = R.Short(author), t = t, by = R.Me(), wave = w.id, src = "post", mine = true }
+        p = { name = R.Short(author), t = R.Stamp(g, key), u = t, by = R.Me(), wave = w.id, src = "post", mine = true }
         g.people[key] = p
-        if R.Share then R.Share("C", p) end
+        if R.Share then R.Share("C", p.name, p.t, p.by) end
     end
     if not p.reply then count(g, p, "replies") end
     p.reply, p.replyAt, p.hide = msg:sub(1, 200), t, nil
@@ -479,18 +573,35 @@ function R.Replies()
 end
 
 function R.DoNotContact(p)
-    p.dnc, p.hide, p.mine = R.Now(), true, true
-    p.t = p.t or p.dnc
-    if R.Share then R.Share("D", p) end
+    if R.Locked() then return end
+    local g = R.G()
+    p.dnc, p.dncBy, p.hide, p.mine = R.Stamp(g, R.Key(p.name)), R.Me(), true, true
+    p.t, p.u, p.from = p.t or p.dnc, R.Now(), nil
+    if R.Share then R.Share("D", p.name, p.dnc, p.dncBy) end
     R.Refresh()
 end
 
 function R.Allow(name)
     local g = R.G()
     local p = g and g.people[R.Key(name)]
-    if not p then return false end
-    g.people[R.Key(name)] = nil
+    if not p or R.Locked() then return false end
+    -- Never earlier than what it undoes, even if the other recruiter's clock was ahead of ours.
+    local t = math.max(R.Now(), p.t or 0, p.dnc or 0)
+    R.ApplyAllow(g, R.Key(name), p.name, t, R.Me())
+    if R.Share then R.Share("A", p.name, t, R.Me()) end
+    R.Refresh()
     return true
+end
+
+-- Everyone on the never-contact list, newest first.
+function R.Blocked()
+    local g, out = R.G(), {}
+    for _, p in pairs(g and g.people or {}) do if p.dnc then out[#out + 1] = p end end
+    table.sort(out, function(a, b)
+        if a.dnc ~= b.dnc then return a.dnc > b.dnc end
+        return a.name < b.name
+    end)
+    return out
 end
 
 ---------------------------------------------------------------- inviting and welcoming
@@ -502,6 +613,7 @@ local function typeInvite(name)
 end
 
 function R.Invite(p)
+    if R.Locked() then return false end
     if not R.CanInvite() then R.Print("Your guild rank isn't allowed to invite people.") return end
     p.asked = R.Now()
     if R.DB().inviteBlocked == R.build then
@@ -526,6 +638,7 @@ function R.OnBlocked(addon)
 end
 
 function R.Welcome(p)
+    if R.Locked() then return false end
     local g, guild = R.G()
     local ok, why = R.CanChat()
     if not g or not ok then R.Print(why or "You are not in a guild.") return end
@@ -563,6 +676,7 @@ function R.PostWait(g, c)
 end
 
 function R.Post()
+    if R.Locked() then return false end
     local g, guild = R.G()
     local c = g and R.Channel(g)
     if not c then R.Print("Join a chat channel first.") return false end
@@ -622,10 +736,11 @@ f:SetScript("OnEvent", function(_, event, a, b, ...)
     elseif event == "CHAT_MSG_WHISPER" then R.OnWhisper(a, b, (select(10, ...)))      -- 12th argument is the GUID
     elseif event == "CHAT_MSG_ADDON" then if R.OnShare then R.OnShare(a, b, ...) end
     elseif event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then R.OnBlocked(a)
-    elseif event == "PLAYER_GUILD_UPDATE" then R.Refresh() end
+    elseif event == "GUILD_ROSTER_UPDATE" then roster = nil; if R.Hello then R.Hello() end
+    elseif event == "PLAYER_GUILD_UPDATE" then roster = nil; if R.Hello then R.Hello() end R.Refresh() end
 end)
 for _, e in ipairs({ "PLAYER_LOGIN", "WHO_LIST_UPDATE", "CHAT_MSG_SYSTEM", "CHAT_MSG_WHISPER", "CHAT_MSG_ADDON",
-                     "ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED", "PLAYER_GUILD_UPDATE" }) do
+                     "ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED", "PLAYER_GUILD_UPDATE", "GUILD_ROSTER_UPDATE" }) do
     f:RegisterEvent(e)
 end
 
@@ -635,7 +750,7 @@ SlashCmdList.GUILDRECRUITER = function(msg)
     if cmd:lower() == "allow" and rest ~= "" then
         R.Print(R.Allow(rest) and (rest .. " can be messaged again.") or ("No record of " .. rest .. "."))
     elseif cmd == "" then
-        if not R.GuildName() then R.Print("You are not in a guild.") return end
+        if R.Locked() then return end
         local ok, why = R.page:OpenWindow()
         if not ok then R.Print(why) end
     else

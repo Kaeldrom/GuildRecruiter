@@ -11,14 +11,14 @@ lua = L.LuaRuntime(unpack_returned_tuples=True)
 EXTRA = re.search(r"EXTRA = r'''(.*?)'''", rd(os.path.join(ROOT, "tests", "test_guildrecruiter.py")), re.S).group(1)
 lua.execute(MOCK); lua.execute(EXTRA)
 lua.execute(r'''
-function GetGuildInfo() return "KPop Alliance Hunters" end
+function GetGuildInfo() return "KPop Alliance Hunters", "Officer", 1 end
 BannerCallDB = nil
 RAID_CLASS_COLORS = {}
 for k, v in pairs({WARRIOR={.78,.61,.43},PALADIN={.96,.55,.73},HUNTER={.67,.83,.45},ROGUE={1,.96,.41},PRIEST={1,1,1},SHAMAN={0,.44,.87},MAGE={.25,.78,.92},WARLOCK={.53,.53,.93},DRUID={1,.49,.04}}) do RAID_CLASS_COLORS[k]={r=v[1],g=v[2],b=v[3]} end
 function PanelTemplates_TabResize(t) t.w = #t:GetText() * 5.6 + 24; t.h = 32 end
 function PanelTemplates_SelectTab(t) t.on = true end
 function PanelTemplates_DeselectTab(t) t.on = false end''')
-for f in ("GuildTabs.lua", "Core.lua", "Stats.lua", "Window.lua"): lua.execute(rd(os.path.join(CHRON, f)))
+for f in re.findall(r"^\S+\.lua", rd(os.path.join(CHRON, "GuildChronicle.toc")), re.M): lua.execute(rd(os.path.join(CHRON, f)))
 for f in ("GuildTabs.lua", "Core.lua", "Share.lua", "Window.lua"): lua.execute(rd(os.path.join(ROOT, f)))
 lua.execute(r'''
 
@@ -45,6 +45,7 @@ rep("Ysolde Thornwood", "DRUID", "what level is everyone? im only 14 but looking
 rep("Marrok Greyfang", "HUNTER", "ok", 1500, { invitedAt = NOW - 1400 })
 rep("Pip Quickspark", "ROGUE", "sounds good!", 1700, { invitedAt = NOW - 1600, joinedAt = NOW - 1500 })
 rep("Dren Hollowell", "WARLOCK", "maybe later", 5000, { invitedAt = NOW - 4000, declined = NOW - 3900 })
+for i, n in ipairs({ "Grumbo Saltfist", "Lyra Coldwater", "Hexxa Vilebranch" }) do g.people[n:lower()] = { name = n, t = NOW - i * 90000, dnc = NOW - i * 90000, dncBy = i == 2 and "Ann Officer" or "Testy Tester" } end
 NewCommunitiesFrame(); GuildTabs.Attach(); CommunitiesFrame:Show(); R.page:OpenWindow()''')
 G = lua.globals(); S = 2; W, H = 870, 440; OX, OY = 6, 8
 PATHS = ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/segoeuib.ttf"]
@@ -145,5 +146,5 @@ def draw(name):
     walk(G.CommunitiesFrame)
     if name == 'messages': wrapboxes(label, font)
     img.save(os.path.join(sys.argv[1], "gr_%s.png" % name)); print(name, "clipped:", sorted(set(warn))[:25])
-for tab in sys.argv[2:] or ("find", "replies", "messages", "results"):
+for tab in sys.argv[2:] or ("find", "replies", "messages", "results", "blocked"):
     lua.execute("GuildRecruiter.page:ShowTab('%s')" % tab); draw(tab)

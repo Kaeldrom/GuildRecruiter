@@ -20,7 +20,11 @@ C_FriendList = {
   IsFriend = function(g) return g == "FRIEND" end }
 function who(n, lvl, class, zone, guild) return { fullName = n, level = lvl, classStr = class, filename = class:upper(), area = zone, fullGuildName = guild or "" } end
 C_GuildInfo.Invite = function(n) INVITED[#INVITED+1] = n end
-C_GuildInfo.MemberExistsByName = function(n) return n == "Ann Officer" end
+RANK, RANKINDEX = "Officer", 1
+function GetGuildInfo() return "Thunder Hooves", RANK, RANKINDEX end
+FLAGS = {}
+C_GuildInfo.GuildControlGetRankFlags = function(i) return FLAGS[i] or {} end
+ROSTER = { { name = "Ann Officer", rank = "Officer", ri = 1 }, { name = "Moe Member", rank = "Member", ri = 5 } }
 C_ChatInfo = { SendChatMessage = function(m, k, _, t) SENT[#SENT+1] = k .. ":" .. tostring(t) .. ":" .. m end,
   InChatMessagingLockdown = function() return LOCKED == true end, RegisterAddonMessagePrefix = function() end,
   SendAddonMessage = function(p, m, c, t) ADDONMSG[#ADDONMSG+1] = c .. ":" .. tostring(t) .. ":" .. m; return RESULT or 0 end }
@@ -39,7 +43,7 @@ def eq(name, a, b): check(name, a == b, a)
 
 lua = L.LuaRuntime(unpack_returned_tuples=True)
 lua.execute(MOCK); lua.execute(EXTRA)
-for fn in ("GuildTabs.lua", "Core.lua", "Stats.lua", "Window.lua"): lua.execute(rd(os.path.join(CHRON, fn)))
+for fn in re.findall(r"^\S+\.lua", rd(os.path.join(CHRON, "GuildChronicle.toc")), re.M): lua.execute(rd(os.path.join(CHRON, fn)))
 for fn in ("GuildTabs.lua", "Core.lua", "Share.lua", "Window.lua"): lua.execute(rd(os.path.join(ROOT, fn)))
 G = lua.globals()
 def ev(s):
@@ -153,34 +157,131 @@ check("results add up", s.joins == 1 and s.posts == 3 and s.replies == 3 and s.m
 
 # ---------- sharing
 ev("for i = 1, 60 do run_timers() end")
-check("own contacts are announced to the guild", "GUILD:nil:C;Zed Stone~" in (ev("ADDONMSG[1]") or ev("ADDONMSG[2]")) or any("C;Zed Stone~" in ev("ADDONMSG[%d]" % i) for i in range(1, ev("#ADDONMSG") + 1)))
+def sent_msgs(): return [ev("ADDONMSG[%d]" % i) for i in range(1, ev("#ADDONMSG") + 1)]
+check("own contacts are announced to the guild", any(m.startswith("GUILD:nil:C;Zed Stone~") for m in sent_msgs()))
+check("says hello once", sum(m == "GUILD:nil:Q;2" for m in sent_msgs()) == 1, sent_msgs())
 ev("ADDONMSG = {}")
 share = lambda text, chan, who: fire("CHAT_MSG_ADDON", "GuildRecruit1", text, chan, who, "", 0, 0, "", 0)
 share("C;Shared One~1799990000;Shared Two~1799990001", "GUILD", "Ann Officer")
-check("officer's contacts blocked here", ev(P % "shared one" + "by") == "Ann Officer" and ev(P % "shared two" + "t") == 1799990001)
+check("1.0 officer's contacts blocked here", ev(P % "shared one" + "by") == "Ann Officer" and ev(P % "shared two" + "t") == 1799990001)
+share("C;Relayed One~1799990000~Bob Recruiter;Relayed Two~1799990000~Cat", "GUILD", "Ann Officer")
+check("passed-on contacts keep who did it", ev(P % "relayed one" + "by") == "Bob Recruiter" and ev(P % "relayed two" + "by") == "Cat")
 ev("GuildRecruiter.found['shared one'] = {name='Shared One', lvl=9, className='', zone='', seen=NOW}"); n = ev("#SENT")
 check("can't whisper someone an officer did", send("Shared One") is False and ev("#SENT") == n)
-share("X;Shared One~1", "GUILD", "Ann Officer")
+share("X;Shared One~1799990000", "GUILD", "Ann Officer")
 check("officer's failed whisper frees them", ev("GuildRecruiter.G().people['shared one'] == nil"))
+share("C;Shared One~1799990000~Ann Officer", "GUILD", "Ann Officer")
+check("and a late copy doesn't bring it back", ev("GuildRecruiter.G().people['shared one'] == nil"))
 share("X;Old Pal~1", "GUILD", "Ann Officer")
 check("but not our own contacts", ev("GuildRecruiter.G().people['old pal'] ~= nil"))
 share("D;Shared Two~1799990002", "GUILD", "Ann Officer")
 check("never contact is shared", ev(P % "shared two" + "dnc ~= nil"))
-share("C;Evil Row~1", "WHISPER", "Stranger Danger")
-check("strangers can't add names", ev("GuildRecruiter.G().people['evil row'] == nil"))
+for who, chan in (("Stranger Danger", "WHISPER"), ("Moe Member", "GUILD"), ("Moe Member", "WHISPER")):
+    share("D;Evil Row~1", chan, who)
+    check("%s can't add names by %s" % (who, chan), ev("GuildRecruiter.G().people['evil row'] == nil"))
 share("C;Self Row~1", "GUILD", "Testy Tester")
 check("own echo ignored", ev("GuildRecruiter.G().people['self row'] == nil"))
-ev("for i = 1, 40 do GuildRecruiter.G().people['bulk p'..i] = {name='Bulk P'..i, t=NOW-i, mine=true} end")
+ev("for i = 1, 40 do GuildRecruiter.G().people['bulk p'..i] = {name='Bulk P'..i, t=NOW-i-100*86400, mine=true} end; ADDONMSG = {}")
 share("Q", "GUILD", "Ann Officer")
 ev("for i = 1, 40 do run_timers() end")
-msgs = [ev("ADDONMSG[%d]" % i) for i in range(1, ev("#ADDONMSG") + 1)]
+msgs = sent_msgs()
 body = [m.split(":", 2)[2] for m in msgs]
 check("catch-up goes to the asker only", bool(msgs) and all(m.startswith("WHISPER:Ann Officer:") for m in msgs), msgs[:3])
 check("catch-up fits the size limit", max(map(len, body)) <= 255)
-check("catch-up is complete", sum(b.count("Bulk P") for b in body) == 40 and "Shared Two" not in "".join(body))
-eq("and asks for theirs", body[-1], "q")
+check("catch-up includes old contacts", sum(b.count("Bulk P") for b in body) == 40)
+eq("and asks a 1.0 copy for theirs", body[-1], "q")
 share("Q", "GUILD", "Ann Officer"); ev("run_timers()")
 eq("not repeated straight away", ev("#ADDONMSG"), len(msgs))
+
+# ---------- several recruiters at once, each with their own copy of the addon
+class Client:
+    def __init__(self, name, rank="Officer", index=1):
+        self.name, self.online, self.heard = name, False, 0
+        self.lua = L.LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(MOCK); self.lua.execute(EXTRA)
+        first, last = name.split()
+        self.lua.execute("BannerCallDB = nil; RANK, RANKINDEX = '%s', %d; function UnitNameUnmodified() return '%s', '%s' end" % (rank, index, first, last))
+        self.ev("ROSTER = {%s}" % ",".join("{name='%s',rank='%s',ri=%d}" % m for m in MEMBERS))
+        self.load()
+    def load(self):
+        for fn in ("GuildTabs.lua", "Core.lua", "Share.lua", "Window.lua"): self.lua.execute(rd(os.path.join(ROOT, fn)))
+    def ev(self, s):
+        try: return self.lua.eval(s)
+        except L.LuaSyntaxError: return self.lua.execute(s)
+    def fire(self, event, *a):
+        f = self.lua.globals().GuildRecruiter.events; f.scripts["OnEvent"](f, event, *a)
+    def login(self): self.load(); self.ev("ADDONMSG = {}"); self.heard = 0; self.online = True; self.fire("PLAYER_LOGIN")
+    def logout(self): self.online = False
+    def whisper(self, n):
+        self.ev("GuildRecruiter.found['%s'] = {name='%s', lvl=9, className='', zone='', seen=NOW}" % (n.lower(), n))
+        return self.ev("GuildRecruiter.Whisper(GuildRecruiter.found['%s'])" % n.lower())
+    def block(self, n): self.ev("GuildRecruiter.DoNotContact((GuildRecruiter.Person(GuildRecruiter.G(), '%s')))" % n)
+    def allow(self, n): return self.ev("GuildRecruiter.Allow('%s')" % n)
+    def knows(self, n): return self.ev("GuildRecruiter.G().people['%s'] ~= nil" % n.lower())
+    def blocked(self, n): return self.ev("(function() local p = GuildRecruiter.G().people['%s'] return p ~= nil and p.dnc ~= nil end)()" % n.lower())
+    def sent(self, n): return self.ev("(function() local c = 0 for _, s in ipairs(SENT) do if s:find('WHISPER:%s', 1, true) then c = c + 1 end end return c end)()" % n)
+MEMBERS = [("Anna One", "Officer", 1), ("Ben Two", "Recruiter", 4), ("Cat Three", "Guild Master", 0), ("Moe Member", "Member", 5)]
+team = {n.split()[0]: Client(n, r, i) for n, r, i in MEMBERS}
+A, B, C, M = team["Anna"], team["Ben"], team["Cat"], team["Moe"]
+traffic = [0]
+def deliver():
+    for c in team.values():
+        while c.heard < c.ev("#ADDONMSG"):
+            c.heard += 1
+            if not c.online: continue
+            chan, target, text = c.ev("ADDONMSG[%d]" % c.heard).split(":", 2)
+            traffic[0] += 1
+            for o in team.values():
+                if o.online and (chan == "GUILD" or o.name == target): o.fire("CHAT_MSG_ADDON", "GuildRecruit1", text, chan, c.name, "", 0, 0, "", 0)
+def run(n=60):
+    for _ in range(n):
+        for c in team.values():
+            c.ev("NOW = NOW + 1")
+            if c.online: c.ev("run_timers()")
+        deliver()
+
+A.login(); run()
+A.whisper("Target One"); A.block("Rude Guy"); run()
+B.login(); run()
+check("offline recruiter catches up", B.knows("Target One") and B.blocked("Rude Guy"))
+A.logout(); run(); C.login(); run()
+check("passed on by someone else", C.knows("Target One") and C.blocked("Rude Guy"))
+eq("with the original name", C.ev("GuildRecruiter.G().people['rude guy'].dncBy"), "Anna One")
+check("allowed again by another recruiter", C.allow("Rude Guy") and not C.knows("Rude Guy")); run()
+check("reaches everyone online", not B.knows("Rude Guy"))
+B.logout(); A.login(); run()
+check("and the one who made the block", not A.knows("Rude Guy"))
+B.login(); run()
+check("the block never comes back", not any(c.knows("Rude Guy") for c in (A, B, C)))
+B.block("Rude Guy"); run()
+check("can be blocked anew", all(c.blocked("Rude Guy") for c in (A, B, C)))
+A.logout(); run(5); A.login(); traffic[0] = 0; run()
+check("a relog only sends what's new", traffic[0] <= 12, traffic[0])
+
+A.whisper("Popular Guy"); C.whisper("Popular Guy"); deliver(); run(5)
+eq("two clicks at once send one whisper", (A.sent("Popular Guy"), C.sent("Popular Guy")), (1, 0))
+check("and both know about it", A.knows("Popular Guy") and C.knows("Popular Guy"))
+A.whisper("Next Guy"); deliver()
+check("can't click someone being whispered", C.whisper("Next Guy") is False); run(5)
+eq("sent after the check", A.sent("Next Guy"), 1)
+A.whisper("Gone Guy"); run(3); A.fire("CHAT_MSG_SYSTEM", "No player named 'Gone Guy' is currently playing."); run()
+check("a whisper that never arrived frees them everywhere", not any(c.knows("Gone Guy") for c in (A, B, C)))
+B.logout(); run(3); B.login(); run()
+check("and stays that way", not any(c.knows("Gone Guy") for c in (A, B, C)))
+check("tried again later", A.whisper("Gone Guy")); run(5)
+check("which counts this time", A.sent("Gone Guy") == 2 and all(c.knows("Gone Guy") for c in (A, B, C)))
+
+# ---------- ranks
+M.login(); run()
+check("members get nothing", not M.knows("Target One") and M.ev("#ADDONMSG") == 0)
+check("members can't whisper, post or search", M.whisper("Some One") is False and M.ev("GuildRecruiter.Post()") is False and M.ev("GuildRecruiter.Search()") is False and M.ev("#SENT") == 0)
+M.ev("GuildRecruiter.CanUse = function() return true end; GuildRecruiter.Share('D', 'Victim Guy', NOW)"); deliver()
+check("a tampered copy is still ignored", M.ev("#ADDONMSG") == 1 and not any(c.knows("Victim Guy") for c in (A, B, C)))
+can = lambda rank, i: ev("GuildRecruiter.RankAllowed('%s', %d)" % (rank, i))
+check("allowed ranks", all(can(*r) for r in (("Warchief", 0), ("Officer", 1), ("Officer Alt", 2), ("Head Recruiter", 4))))
+check("other ranks", not any(can(*r) for r in (("Member", 5), ("Recruit", 6), ("Veteran", 4))))
+ev("FLAGS[4] = { true, true, true, true }")
+check("a renamed officer rank counts", can("Warlord", 3) is True)
 
 # ---------- window, next to Guild Chronicle
 ev("NewCommunitiesFrame()"); G.GuildTabs.watcher.scripts.OnEvent(None, "ADDON_LOADED", "Blizzard_Communities")
@@ -192,9 +293,17 @@ check("switching to Guild Chronicle closes it", ev("GuildChronicleFrame:IsShown(
 ev("GuildRecruiter.page.sideTab:Click()")
 check("and back", ev("not GuildChronicleFrame:IsShown() and GuildRecruiterFrame:IsShown() and GuildRecruiter.page.sideTab:GetChecked()"))
 check("chat bar still lowered", ev("CommunitiesFrame.Chat.ScrollBar.strata") == "MEDIUM")
-for t in ("find", "replies", "messages", "results"):
+for t in ("find", "replies", "messages", "results", "blocked"):
     ev("GuildRecruiter.page:ShowTab('%s')" % t)
     check("tab %s renders" % t, ev("GuildRecruiter.page.pages.%s:IsShown()" % t))
+ev("GuildRecruiter.DoNotContact((GuildRecruiter.Person(GuildRecruiter.G(), 'Listed Guy')))")
+check("blocked player listed", ev("GuildRecruiter.UI.blockedList.rows[1].name:GetText()") == "Listed Guy" and ev("GuildRecruiter.UI.blockedList.rows[1].by:GetText()") == "Testy Tester")
+ev("GuildRecruiter.UI.blockedList.rows[1].allow:Click()")
+check("allow again button", ev("GuildRecruiter.G().people['listed guy'] == nil"))
+ev("RANK, RANKINDEX = 'Member', 5; GuildRecruiter.Refresh()")
+check("page locked for members", ev("GuildRecruiter.UI.lock:IsShown()") is True)
+ev("RANK, RANKINDEX = 'Officer', 1; GuildRecruiter.Refresh()")
+check("and unlocked for officers", ev("GuildRecruiter.UI.lock:IsShown()") is False)
 eq("replies tab shows the count", ev("GuildRecruiter.page.tabs.replies:GetText()"), "Replies (1)")
 eq("side tab badge", ev("GuildRecruiter.page.sideTab.count:GetText()"), "1")
 ev("GuildRecruiter.page:ShowTab('find'); GuildRecruiter.UI.minBox:SetText('40'); GuildRecruiter.UI.maxBox:SetText('20'); GuildRecruiter.UI.zoneBox:SetText(' Dur\"otar '); NOW = NOW + 60; GuildRecruiter.UI.searchButton:Click()")
