@@ -1,5 +1,6 @@
 -- Keeps the recruiters' lists the same: who has been whispered, who must never be contacted, and who was allowed again.
--- There is no server to store a shared list on, so every recruiter keeps a full copy and passes on what others missed.
+-- Every recruiter keeps a full copy and passes on what others missed. Recruiters who set up Connect (see the Connect
+-- folder) also share through the guild's private database, so it works even when nobody is online together.
 -- Only names, times and who did it are shared; replies and message texts stay with you.
 --
 -- Messages:  C contacted, D never contact, A allowed again, X whisper never arrived   (rows of name~time~by)
@@ -206,6 +207,61 @@ function R.OnShare(prefix, text, chan, sender)
     R.Refresh()
 end
 
+---------------------------------------------------------------- the shared database
+-- Connect writes GuildSync_Data\Data.lua while the game runs; the game reads it at login or /reload. It picks up
+-- GuildRecruiterOut from the saved variables, which the game writes at logout or /reload.
+local function eachShared(guild, fn)
+    local d = GuildSyncData
+    if type(d) ~= "table" or type(d.rows) ~= "table" or d.guild ~= guild then return end
+    for _, x in ipairs(d.rows) do
+        local kind, key, t, name, by = tostring(x):match("^recruit;(%a);([^;]*);(%d+);([^~]*)~?(.*)$")
+        if kind then fn(kind, key, tonumber(t), name, by ~= "" and by or nil) end
+    end
+end
+
+-- When the lists last came from the database, or nil without Connect.
+function R.CloudTime()
+    local d = GuildSyncData
+    return type(d) == "table" and d.guild and d.guild == R.GuildName() and tonumber(d.t) or nil
+end
+
+function R.CloudImport()
+    local g, guild = R.G()
+    if not g or not R.CanUse() then return end
+    R.cloudGuild = guild      -- the guild name is already gone when the game saves
+    local rows, now = { A = {}, X = {}, D = {}, C = {} }, R.Now()
+    eachShared(guild, function(kind, key, t, name, by)
+        if rows[kind] and name ~= "" and t <= now + 600 then table.insert(rows[kind], { key = key, t = t, name = name, by = by }) end
+    end)
+    for _, x in ipairs(rows.A) do R.ApplyAllow(g, x.key, x.name, x.t, x.by, "cloud") end
+    for _, x in ipairs(rows.X) do neverArrived(g, x.key, x.name, x.t, "cloud") end
+    for _, x in ipairs(rows.D) do blocked(g, x.key, x.name, x.t, x.by, "cloud") end
+    for _, x in ipairs(rows.C) do contacted(g, x.key, x.name, x.t, x.by, "cloud") end
+end
+
+-- Only what the database doesn't have yet.
+function R.CloudExport()
+    GuildRecruiterOut = nil
+    local guild = R.cloudGuild
+    local g = guild and R.DB().guilds[guild]
+    if not g or type(GuildSyncData) ~= "table" then return end
+    local have, list = {}, {}
+    eachShared(guild, function(kind, key, t) have[kind .. key] = t end)
+    local function add(kind, key, t, name, by)
+        t = math.floor(tonumber(t) or 0)
+        if name and #key <= 80 and not (name .. key .. (by or "")):find("[;~|%c]") and t > (have[kind .. key] or -1) then
+            list[#list + 1] = string.format("GS1;%s;recruit;%s;%s;%d;%s~%s", guild, kind, key, t, name, by or "")
+        end
+    end
+    for key, p in pairs(g.people) do
+        if p.t then add("C", key, p.t, p.name, p.by) end
+        if p.dnc then add("D", key, p.dnc, p.name, p.dncBy or p.by) end
+    end
+    for key, a in pairs(g.allowed or {}) do add("A", key, a.t, a.name, a.by) end
+    for key, v in pairs(g.void or {}) do add("X", key, v.t, v.name) end
+    GuildRecruiterOut = list
+end
+
 ---------------------------------------------------------------- hello
 -- Needs the guild name and roster, which arrive a little after logging in. Also runs when you're promoted.
 local greeted = {}
@@ -214,6 +270,7 @@ function R.Hello()
     local _, guild = R.G()
     if greeted[guild] then return end
     greeted[guild] = true
+    R.CloudImport()
     push("Q;2", "GUILD")
 end
 

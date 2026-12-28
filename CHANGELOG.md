@@ -1,3 +1,12 @@
+## 1.2.0 - 2026-12-28
+
+- **Connect** (optional): recruiters who are never online together now share one list. Who was contacted, never contact and allowed again go to your guild's private list when you log out or `/reload`, and are there when the next recruiter logs in. It needs a Windows PC and a personal code from whoever runs the list.
+- To set it up, open `Connect\Guide.html` in the addon folder. The CurseForge version leaves Connect out, so get this one from GitHub.
+- The bottom of **Find players** shows when the shared list was last updated.
+- Works with Guild Chronicle 2.2.0's new Roster. If you use both, update both.
+
+Close the game completely before updating.
+
 ## 1.1.0 - 2026-12-28
 
 - **Recruiting ranks only**: the guild master, officers, and ranks with "Officer" or "Recruiter" in the name. The addon is locked for everyone else, and anything they send is ignored.

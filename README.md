@@ -22,6 +22,7 @@ The guild master, officers, and any rank with "Officer" or "Recruiter" in its na
 
 - **Sharing with other recruiters:** recruiters' addons automatically share who has been contacted, who must never be contacted and who was allowed again. Each recruiter keeps a full copy and passes on what others missed, so you don't all need to be online together. This uses hidden addon messages and covers only player names, times and who did it. Replies and your message texts are not shared.
 - **Two recruiters, one player:** when other recruiters are around, a whisper waits one second to check nobody else just clicked the same player.
+- **Never online together?** Set up Connect, below.
 - Everyone recruiting should use the same version. 1.0 doesn't understand **Allow again**.
 - **Invites:** if the game stops addons sending guild invites directly, the addon puts `/ginvite <name>` in your chat box and you press Enter.
 - The game returns about 50 players per search. When there are more, keep clicking **Search more**.
@@ -31,6 +32,15 @@ The guild master, officers, and any rank with "Officer" or "Recruiter" in its na
 
 1. Download the zip from [Releases](https://github.com/Kaeldrom/GuildRecruiter/releases) and extract it.
 2. Put the folder in `World of Warcraft\_forever_\Interface\AddOns\` so you have `AddOns\GuildRecruiter\GuildRecruiter.toc`.
+
+## Connect: sharing without being online together
+
+Addons can't use the internet, so this optional helper does it for them. It lives in the addon's `Connect` folder, needs only Windows, and is set up with one double-click and a personal code. **[Connect/Guide.html](Connect/Guide.html)** explains it step by step: download it and open it in your browser.
+
+- It reads only the lines Guild Recruiter and Guild Chronicle save for it, exchanges them with your guild's private server, and writes what's new to `AddOns\GuildSync_Data`. It never touches the game itself.
+- Shared: names, times and who did it. Never shared: whispers, replies and your message texts.
+- The code is the only way in, and each one can be cancelled. This version works with one guild server, so a code is needed from the person who runs it.
+- The CurseForge version leaves Connect out, because helper files aren't allowed there.
 
 ## Commands
 

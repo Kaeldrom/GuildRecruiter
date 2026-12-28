@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Set up Connect</title>
+<meta name="claude:search" content="A setup guide for guild officers and recruiters who use the Guild Recruiter addon for World of Warcraft: Forever. It explains how to install Connect, paste a personal code, check that it works, turn it off and fix common problems. Wine-red page with a drawn picture of two recruiters sharing one list. Also known as a how-to or knowledge article.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@600&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d0a0d);--ink:light-dark(#2a0d12,#f7e9ea);--soft:light-dark(#f9e7e8,#34141a);--line:light-dark(#dfb9bd,#5d2a32);--mark:light-dark(#a3162a,#ff9aa5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Alegreya Sans","Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(30px,5vw,64px) max(5vw,16px)}.in{max-width:1100px;margin:auto}
+h1,h2{font-family:Grenze,Georgia,serif;font-weight:600;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(36px,6vw,52px);max-width:17ch}h2{font-size:clamp(28px,4vw,36px)}h3{font-size:19px;margin:0 0 4px}
+p{margin:0 0 .8em;max-width:66ch}a{color:var(--mark)}
+.top{background:#6d1420;color:#fff}.top p{font-size:19px;color:#ffe1e3}
+.top svg{display:block;width:100%;height:auto;margin-top:20px}
+.soft{background:var(--soft)}
+code{overflow-wrap:anywhere;font:15px/1.5 Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:3px}.soft code{background:var(--bg)}
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:64px minmax(0,1fr);padding:18px 0;border-top:1px solid var(--line)}
+ol.steps li::before{content:counter(s);font:600 44px/1 Grenze,Georgia,serif;color:var(--mark)}
+ol.steps p:last-child{margin:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 48px}
+ul{padding-left:1.1em;margin:0}li{margin-bottom:6px}
+dl{margin:0}dt{font-weight:700;font-size:18px;padding-top:16px;border-top:1px solid var(--line)}dd{margin:4px 0 16px;max-width:70ch}
+</style></head><body>
+<header class="band top"><div class="in">
+<h1>Share the recruiting list, even when nobody is online together</h1>
+<p>Connect is a small helper inside the Guild Recruiter addon. Set it up once, in about five minutes, and forget it. You need a Windows PC, a recruiting rank and your own personal code.</p>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Ann logs out on Monday and her list goes to the guild's private list. Ben logs in on Wednesday and gets it.">
+<rect y="236" width="1000" height="64" fill="#4d0c16"/>
+<g id="pc1"><rect x="60" y="60" width="230" height="142" rx="8" fill="#2a0d12"/><rect x="72" y="72" width="206" height="118" fill="#f9e7e8"/><rect x="160" y="202" width="30" height="24" fill="#2a0d12"/><rect x="118" y="224" width="114" height="12" rx="4" fill="#2a0d12"/>
+<g fill="#6d1420" font-family="Alegreya Sans,Segoe UI,sans-serif" font-size="20"><text x="88" y="102" font-weight="700">Never contact</text><text x="88" y="134">Rude Guy</text><text x="88" y="160">Spammy Sam</text></g></g>
+<g><path d="M420 120q80-62 160 0z" fill="#c98a2b"/><path d="M500 89q50 2 80 31h-80z" fill="#a86f1c"/><rect x="420" y="126" width="160" height="110" fill="#c98a2b"/><rect x="500" y="126" width="80" height="110" fill="#a86f1c"/><rect x="420" y="120" width="160" height="14" fill="#ffd77a"/><rect x="438" y="134" width="12" height="102" fill="#ffd77a"/><rect x="550" y="134" width="12" height="102" fill="#ffd77a"/><rect x="484" y="126" width="32" height="42" rx="5" fill="#ffd77a"/><circle cx="500" cy="144" r="5" fill="#4d0c16"/><rect x="498" y="144" width="4" height="13" fill="#4d0c16"/></g>
+<g><rect x="710" y="60" width="230" height="142" rx="8" fill="#2a0d12"/><rect x="722" y="72" width="206" height="118" fill="#f9e7e8"/><rect x="810" y="202" width="30" height="24" fill="#2a0d12"/><rect x="768" y="224" width="114" height="12" rx="4" fill="#2a0d12"/>
+<g fill="#6d1420" font-family="Alegreya Sans,Segoe UI,sans-serif" font-size="20"><text x="738" y="102" font-weight="700">Never contact</text><text x="738" y="134">Rude Guy</text><text x="738" y="160">Spammy Sam</text></g></g>
+<g stroke="#ffd77a" stroke-width="6" fill="none"><path d="M308 150h84m-16-14 16 14-16 14"/><path d="M600 150h84m-16-14 16 14-16 14"/></g>
+<g fill="#fff" font-family="Alegreya Sans,Segoe UI,sans-serif" font-size="22" text-anchor="middle"><text x="175" y="276">Monday: Ann logs out</text><text x="500" y="276">The guild's private list</text><text x="825" y="276">Wednesday: Ben logs in</text></g>
+</svg></div></header>
+
+<main>
+<section class="band"><div class="in"><h2>Set it up</h2>
+<ol class="steps">
+<li><div><h3>Ask for your personal code</h3><p>It comes from whoever runs your guild's shared list and starts with <code>GS-</code>. It's yours alone: don't pass it on or post it in Discord. If someone else needs access, they get their own.</p></div></li>
+<li><div><h3>Close World of Warcraft</h3><p>Close it completely, not just to the character screen.</p></div></li>
+<li><div><h3>Install Guild Recruiter from GitHub</h3><p>Download the newest <code>GuildRecruiter</code> zip from <a href="https://github.com/Kaeldrom/GuildRecruiter/releases/latest">github.com/Kaeldrom/GuildRecruiter/releases</a> and extract it into <code>World of Warcraft\_forever_\Interface\AddOns</code>, replacing what's there.</p><p>If you use the CurseForge version, do this too. CurseForge doesn't allow helper files, so its version leaves Connect out.</p></div></li>
+<li><div><h3>Double-click Connect</h3><p>Open <code>AddOns\GuildRecruiter\Connect</code> and double-click <code>Connect.cmd</code>. Windows may show a security warning because the file came from the internet. Check the file name is <code>Connect.cmd</code>, then choose <b>Run</b> (or <b>More info</b>, then <b>Run anyway</b>).</p></div></li>
+<li><div><h3>Paste your code and click OK</h3><p>You'll see "Connected to" with your guild's name.</p></div></li>
+<li><div><h3>Start the game and check</h3><p>Type <code>/recruit</code>. The bottom of <b>Find players</b> now says "Shared list from" and a time. That's it.</p></div></li>
+</ol></div></section>
+
+<section class="band soft"><div class="in"><h2>After that, it looks after itself</h2>
+<div class="two">
+<div><h3>Your changes go out</h3><p>When you log out or type <code>/reload</code>, usually within a few seconds. The game only saves addon data at those moments, so nothing can go out sooner.</p></div>
+<div><h3>Other people's changes come in</h3><p>Connect fetches them every two minutes. The game reads them the next time you log in or type <code>/reload</code>.</p></div>
+<div><h3>Online at the same time?</h3><p>Then the addons talk to each other directly, right away, as they always have. Connect fills the gap for everyone else.</p></div>
+</div>
+<p style="margin-top:20px"><b>Before a big recruiting session, type <code>/reload</code> first</b> so you start with the newest list. Connect starts with Windows and updates itself when you update the addon from GitHub.</p></div></section>
+
+<section class="band"><div class="in"><h2>What it shares, and what it doesn't</h2>
+<div class="two">
+<div><h3>Shared with your guild's recruiters</h3><ul><li>Who has been whispered, when and by whom</li><li>Who must never be contacted, and who was allowed again</li><li>Guild crafter titles, if you also use Guild Chronicle and your rank can set them</li></ul><p style="margin-top:12px">In return, Guild Chronicle also gets everyone's professions, item levels and stats, which the server collects from Blizzard's public Armoury.</p></div>
+<div><h3>Stays on your PC</h3><ul><li>Whispers and replies</li><li>Your message texts</li><li>Your WoW account, password and email: Connect never asks for them</li></ul></div>
+<div><h3>How it's protected</h3><ul><li>The list can't be opened without a valid code</li><li>Codes are 32 random characters, too many to guess</li><li>Each person's code can be cancelled on its own</li><li>On your PC the code is stored encrypted for your Windows user</li></ul></div>
+</div></div></section>
+
+<section class="band soft"><div class="in"><h2>If something isn't right</h2>
+<dl>
+<dt>There's no Connect folder</dt><dd>You have the CurseForge version. Follow step 3.</dd>
+<dt>"The server doesn't know that code"</dt><dd>Copy the whole code again, including <code>GS-</code>. If it still fails, it was probably cancelled: ask for a new one.</dd>
+<dt>Connected, but nothing shows in the game</dt><dd>Close the game completely and start it again. It only notices new addon folders when it starts. Then check that <b>Guild Recruiter: shared list</b> is ticked in the AddOns list.</dd>
+<dt>"Connect hasn't synced since..."</dt><dd>Double-click <code>Connect.cmd</code> and choose <b>Yes</b> to restart it, then <code>/reload</code>. If that doesn't help, check your internet connection.</dd>
+<dt>The page is locked in the game</dt><dd>Your guild rank doesn't recruit. A code doesn't change that; ask an officer about your rank.</dd>
+<dt>You play on two PCs</dt><dd>Set it up on both, with the same code.</dd>
+<dt>You use a Mac</dt><dd>Connect is Windows only. The addon still works, and shares with recruiters who are online at the same time as you.</dd>
+<dt>You want to turn it off</dt><dd>Double-click <code>Connect.cmd</code> and choose <b>No</b>. The addon carries on without it.</dd>
+<dt>You think someone else has your code</dt><dd>Tell whoever gave it to you. They can cancel it straight away and send a new one.</dd>
+</dl></div></section>
+</main></body></html>

@@ -271,6 +271,43 @@ check("and stays that way", not any(c.knows("Gone Guy") for c in (A, B, C)))
 check("tried again later", A.whisper("Gone Guy")); run(5)
 check("which counts this time", A.sent("Gone Guy") == 2 and all(c.knows("Gone Guy") for c in (A, B, C)))
 
+# ---------- the shared database: two recruiters who are never online together
+def connect(*who):      # what the server and Connect do between sessions
+    import re as _re
+    db = connect.db
+    for c in who:
+        for i in range(1, (c.ev("GuildRecruiterOut and #GuildRecruiterOut or 0")) + 1):
+            _, guild, app, kind, key, t, data = c.ev("GuildRecruiterOut[%d]" % i).split(";", 6)
+            if int(t) > db.get((app, kind, key), (-1,))[0]: db[(app, kind, key)] = (int(t), data)
+    for c in who:
+        c.lua.globals().ROWS = c.lua.table_from([";".join((a, k, key, str(t), d)) for (a, k, key), (t, d) in db.items()])
+        c.ev("GuildSyncData = { t = NOW, guild = 'Thunder Hooves', rows = ROWS }")
+connect.db = {}
+P, Q = Client("Pat Four"), Client("Quin Five"); MEMBERS += [("Pat Four", "Officer", 1), ("Quin Five", "Officer", 1)]
+for c in (P, Q): c.ev("ROSTER = {%s}" % ",".join("{name='%s',rank='%s',ri=%d}" % m for m in MEMBERS))
+def solo(c, act=lambda: None):
+    connect(c); c.login()
+    for _ in range(30): c.ev("NOW = NOW + 1; run_timers()")
+    act()
+    for _ in range(5): c.ev("NOW = NOW + 1; run_timers()")
+    c.fire("PLAYER_LOGOUT"); c.logout(); connect(c)
+    for o in (P, Q): o.ev("NOW = %d" % c.ev("NOW"))
+c0 = P.ev("NOW"); Q.ev("NOW = %d" % c0)
+solo(P, lambda: (P.whisper("Lone Target"), P.block("Lone Pest")))
+solo(Q); check("contacts arrive without meeting", Q.knows("Lone Target") and Q.blocked("Lone Pest"))
+eq("with who did it", Q.ev("GuildRecruiter.G().people['lone target'].by"), "Pat Four")
+check("and can't be whispered twice", Q.whisper("Lone Target") is False)
+eq("nothing new, nothing sent", Q.ev("#GuildRecruiterOut"), 0)
+solo(Q, lambda: Q.allow("Lone Pest")); solo(P)
+check("allowing again arrives too", not P.knows("Lone Pest")); solo(Q); check("and stays", not Q.knows("Lone Pest"))
+solo(P, lambda: P.block("Lone Pest")); solo(Q); check("a newer block wins", Q.blocked("Lone Pest"))
+solo(P, lambda: (P.whisper("Ghost Guy"), P.ev("run_timers()"), P.fire("CHAT_MSG_SYSTEM", "No player named 'Ghost Guy' is currently playing."))); solo(Q)
+check("undelivered whispers don't count", not Q.knows("Ghost Guy"))
+check("status line", Q.ev("GuildRecruiter.CloudTime()") is not None)
+X = Client("Moe Member", "Member", 5); connect(X); X.login(); X.ev("for i = 1, 30 do run_timers() end"); X.fire("PLAYER_LOGOUT")
+check("members neither read nor write it", not X.knows("Lone Target") and X.ev("GuildRecruiterOut") is None)
+Q.ev("GuildSyncData = nil"); Q.fire("PLAYER_LOGOUT"); check("no Connect, nothing saved", Q.ev("GuildRecruiterOut") is None)
+
 # ---------- ranks
 M.login(); run()
 check("members get nothing", not M.knows("Target One") and M.ev("#ADDONMSG") == 0)

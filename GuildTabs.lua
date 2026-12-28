@@ -2,7 +2,7 @@
 -- The same file ships in every addon that uses it; the newest version wins and they share one set of tabs.
 -- A page covers the content area to the right of the guild list. Blizzard's own display modes and fields are
 -- never written to, which keeps the window untainted.
-local VERSION = 1
+local VERSION = 2
 GuildTabs = GuildTabs or { version = 0, pages = {} }
 local T = GuildTabs
 if T.version >= VERSION then return end
@@ -273,6 +273,8 @@ T.PageMixin = Page
 -- def = { name =, frameName =, icon =, order =, tabs = { { key, label }, ... }, build = function(page) end,
 --         refresh = function(page) end, onShow = function(page) end,
 --         onTab = function(page) end }   -- once the side tab exists
+-- A page with covers = "RosterTab" has no side tab of its own: it takes the place of what that Blizzard tab shows.
+-- coverOff() returning true leaves Blizzard's version up, with a button (backLabel, onBack) to return to ours.
 function T.NewPage(def)
     local p = setmetatable(def, Page)
     p.tab = p.tabs[1][1]
@@ -329,6 +331,7 @@ function Page:Build()
         else b:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 8, -2) end
         prev = b
         self.tabs[key] = b
+        if #self.tabDefs == 1 then b:Hide() end
 
         local p = CreateFrame("Frame", nil, f)
         p:SetSize(T.PAGE_W, T.PAGE_H)
@@ -377,6 +380,8 @@ local function uncheckBlizzard()
         local t = T.host[k]
         if t then t:SetChecked(false) end
     end
+    local over = T.current and T.current.covers
+    if over and T.host[over] then T.host[over]:SetChecked(true) end
 end
 
 -- Blizzard draws the guild chat's scroll bar in the HIGH strata, above everything else in the window,
@@ -391,13 +396,13 @@ function Page:Open(tab)
     if tab then self.tab = tab end
     if T.current and T.current ~= self then
         T.current.frame:Hide()
-        T.current.sideTab:SetChecked(false)
+        if T.current.sideTab then T.current.sideTab:SetChecked(false) end
     end
     T.current = self
     if T.host.ChatEditBox then T.host.ChatEditBox:ClearFocus() end
     if T.host.GuildMemberDetailFrame then T.host.GuildMemberDetailFrame:Hide() end
     uncheckBlizzard()
-    self.sideTab:SetChecked(true)
+    if self.sideTab then self.sideTab:SetChecked(true) end
     lowerChatBar(true)
     self.frame:Show()
     self:ShowTab(self.tab)
@@ -408,12 +413,34 @@ function T.Close()
     if not p then return end
     T.current = nil
     p.frame:Hide()
-    p.sideTab:SetChecked(false)
+    if p.sideTab then p.sideTab:SetChecked(false) end
     lowerChatBar(false)
     local mode, applicants = T.host.displayMode, T.host:IsShowingApplicantList()
     for _, k in ipairs(SIDE_TABS) do
         local t = T.host[k]
         if t then t:SetChecked((t.displayMode ~= nil and t.displayMode == mode) or (k == "RosterTab" and applicants) or false) end
+    end
+end
+
+-- When Blizzard shows a tab one of our pages covers, put our page on top.
+function T.Cover()
+    local host = T.host
+    local isGuild = host.GuildInfoTab and host.GuildInfoTab:IsShown()
+    for _, p in ipairs(T.pages) do
+        local b = p.covers and host[p.covers]
+        if b then
+            local match = isGuild and b.displayMode ~= nil and b.displayMode == host.displayMode and not host:IsShowingApplicantList()
+            local off = p.coverOff and p.coverOff()
+            if match and off and not T.current then
+                if not p.back then
+                    p.back = button(host, p.backLabel, 150, function() p.onBack(); T.Cover() end)
+                    p.back:SetFrameLevel(510)
+                    p.back:SetPoint("TOPRIGHT", host, "TOPRIGHT", -200, -29)
+                end
+                p.back:Show()
+            elseif p.back then p.back:Hide() end
+            if match and not off and not T.current then p:Open() end
+        end
     end
 end
 
@@ -438,6 +465,7 @@ function T.Place()
         end
     end
     if T.current then uncheckBlizzard() end
+    T.Cover()
 end
 
 function T.Attach()
@@ -445,7 +473,7 @@ function T.Attach()
     if not host then return end
     T.host = host
     for _, p in ipairs(T.pages) do
-        if not p.sideTab then
+        if not p.sideTab and not p.covers then
             local b = CreateFrame("CheckButton", nil, host, "RightSideTabTemplate")
             b:SetFrameLevel(510)       -- same as Blizzard's side tabs
             b.tooltip = p.name
@@ -464,7 +492,7 @@ function T.Attach()
     if not T.hooked then
         T.hooked = true
         -- Any of Blizzard's tabs, or its minimise button, calls SetDisplayMode, even when the mode doesn't change.
-        hooksecurefunc(host, "SetDisplayMode", function() T.Close() end)
+        hooksecurefunc(host, "SetDisplayMode", function() T.Close(); T.Cover() end)
         hooksecurefunc(host, "UpdateCommunitiesTabs", function() T.Place() end)
     end
     T.Place()
@@ -479,7 +507,7 @@ function Page:OpenWindow(tab)
         if InCombatLockdown and InCombatLockdown() then return false, "You can't open the guild window in combat." end
         ShowUIPanel(CommunitiesFrame)
     end
-    if not self.sideTab:IsShown() then
+    if not (self.sideTab or CommunitiesFrame.GuildInfoTab):IsShown() then
         return false, "Pick your guild in the guild window (and expand it if it's minimised), then click the " .. self.name .. " tab on its right edge."
     end
     self:Open(tab)

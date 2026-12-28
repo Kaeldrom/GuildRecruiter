@@ -220,6 +220,11 @@ function UI.RefreshFind(g)
     if w then
         parts[#parts + 1] = "This wave: " .. w.sent .. " whispered, " .. plural(w.replies, "reply", "replies") .. ", " .. w.joins .. " joined"
     end
+    local cloud = R.CloudTime()
+    if cloud then
+        parts[#parts + 1] = R.Now() - cloud > 2 * 86400 and "|cffff9933Connect hasn't synced since " .. date("%d %b", cloud) .. "|r"
+            or "Shared list from " .. date("%H:%M", cloud)
+    end
     R.page.foot:SetText(table.concat(parts, "  -  "))
 end
 
