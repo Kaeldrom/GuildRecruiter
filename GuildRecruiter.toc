@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Guild Recruiter
+## Notes: Find players without a guild, whisper the ones you like, post to chat channels, and invite the ones who say yes. A tab in the guild window.
+## Author: Kaeldrom
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_BannerPVP_01
+## SavedVariables: GuildRecruiterDB
+## OptionalDeps: BannerCall, GuildChronicle
+
+GuildTabs.lua
+Core.lua
+Share.lua
+Window.lua
