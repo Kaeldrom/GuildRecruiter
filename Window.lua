@@ -220,6 +220,11 @@ function UI.RefreshFind(g)
     if w then
         parts[#parts + 1] = "This wave: " .. w.sent .. " whispered, " .. plural(w.replies, "reply", "replies") .. ", " .. w.joins .. " joined"
     end
+    local cloud = R.CloudTime()
+    if cloud then
+        parts[#parts + 1] = R.Now() - cloud > 2 * 86400 and "|cffff9933Connect hasn't synced since " .. date("%d %b", cloud) .. "|r"
+            or "Shared list from " .. date("%H:%M", cloud)
+    end
     R.page.foot:SetText(table.concat(parts, "  -  "))
 end
 
@@ -485,20 +490,27 @@ end
 ---------------------------------------------------------------- never contact
 function UI.BuildBlocked(p)
     header(p, 0, 0, 200, "Player")
-    header(p, 200, 0, 180, "Blocked by")
-    header(p, 380, 0, 100, "When")
-    header(p, 480, 0, 108, "")
+    header(p, 200, 0, 140, "Added by")
+    header(p, 340, 0, 76, "When")
+    header(p, 416, 0, 172, "")
     UI.blockedList = T.List(p, PAGE_W, 15, function(b)
         local r = rowBase(b)
         r.name = cell(r, 8, 188)
-        r.by = cell(r, 208, 168)
-        r.when = cell(r, 388, 88, "LEFT", "GameFontDisableSmall")
+        r.by = cell(r, 208, 128)
+        r.when = cell(r, 348, 64, "LEFT", "GameFontDisableSmall")
         r.allow = button(r, "Allow again", 96, function() if r.p then R.Allow(r.p.name) end end)
         r.allow:SetSize(96, 18)
         r.allow:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+        r.talk = button(r, "Whisper", 68, function() if r.p then whisperBack(r.p) end end)
+        r.talk:SetSize(68, 18)
+        r.talk:SetPoint("RIGHT", r.allow, "LEFT", -2, 0)
+        tooltip(r.talk, function(_, tt)
+            tt:AddLine("Whisper")
+            tt:AddLine("Opens a normal whisper that you type yourself. They stay on this list.", 1, 1, 1, true)
+        end)
         tooltip(r.allow, function(_, tt)
             tt:AddLine("Allow again")
-            tt:AddLine("Takes them off every recruiter's list, so they can be whispered again.", 1, 1, 1, true)
+            tt:AddLine("Takes them off every recruiter's list, so they can get recruiting messages again.", 1, 1, 1, true)
         end)
         return r
     end, function(r, x)
@@ -507,14 +519,14 @@ function UI.BuildBlocked(p)
         r.name:SetTextColor(classColor(x.class))
         r.by:SetText(x.dncBy or x.by or "Unknown")
         r.when:SetText(x.dnc > 0 and ago(x.dnc) or "")
-    end, "Nobody is blocked. Right-click a player on the other pages and choose Never contact to add them here.")
+    end, "Nobody is on this list. Right-click a player on the other pages and choose Never contact to stop recruiting messages to them. You can still whisper them yourself.")
     UI.blockedList.box:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -20)
 end
 
 function UI.RefreshBlocked()
     local list = R.Blocked()
     UI.blockedList:SetData(list)
-    R.page.foot:SetText(#list > 0 and plural(#list, "player") .. " nobody recruiting for the guild will whisper" or "")
+    R.page.foot:SetText(#list > 0 and plural(#list, "player") .. " won't get recruiting messages. You can still whisper them yourself." or "")
 end
 
 -- Covers the page for ranks that don't recruit.

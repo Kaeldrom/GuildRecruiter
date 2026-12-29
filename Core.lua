@@ -2,7 +2,7 @@
 -- Every search, whisper, channel post and invite is one click by you. Nothing is sent in the background.
 local R = {}
 GuildRecruiter = R
-R.version = "1.1.0"
+R.version = "1.2.1"
 
 local DAY = 86400
 R.REPLY_WINDOW = 30 * DAY     -- a whisper from someone we messaged counts as a reply for this long
@@ -403,7 +403,7 @@ end
 local function taken(g, name)
     local p = g.people[R.Key(name)]
     if p and (p.dnc or p.t or p.invitedAt or p.joinedAt) then
-        return name .. (p.dnc and " is on your never-contact list." or " was already contacted" .. (p.by and " by " .. p.by or "") .. ".")
+        return name .. (p.dnc and " is on the never-contact list, so the addon won't send them a recruiting message. You can still whisper them yourself." or " was already contacted" .. (p.by and " by " .. p.by or "") .. ".")
     end
 end
 
@@ -731,6 +731,7 @@ f:SetScript("OnEvent", function(_, event, a, b, ...)
         R.DB()
         R.build = GetBuildInfo and select(2, GetBuildInfo()) or "?"
         if R.StartSharing then R.StartSharing() end
+    elseif event == "PLAYER_LOGOUT" then if R.CloudExport then R.CloudExport() end
     elseif event == "WHO_LIST_UPDATE" then R.OnWho()
     elseif event == "CHAT_MSG_SYSTEM" then R.OnSystem(a)
     elseif event == "CHAT_MSG_WHISPER" then R.OnWhisper(a, b, (select(10, ...)))      -- 12th argument is the GUID
@@ -739,7 +740,7 @@ f:SetScript("OnEvent", function(_, event, a, b, ...)
     elseif event == "GUILD_ROSTER_UPDATE" then roster = nil; if R.Hello then R.Hello() end
     elseif event == "PLAYER_GUILD_UPDATE" then roster = nil; if R.Hello then R.Hello() end R.Refresh() end
 end)
-for _, e in ipairs({ "PLAYER_LOGIN", "WHO_LIST_UPDATE", "CHAT_MSG_SYSTEM", "CHAT_MSG_WHISPER", "CHAT_MSG_ADDON",
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "WHO_LIST_UPDATE", "CHAT_MSG_SYSTEM", "CHAT_MSG_WHISPER", "CHAT_MSG_ADDON",
                      "ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED", "PLAYER_GUILD_UPDATE", "GUILD_ROSTER_UPDATE" }) do
     f:RegisterEvent(e)
 end
