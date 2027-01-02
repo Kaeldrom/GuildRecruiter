@@ -225,9 +225,40 @@ function R.CloudTime()
     return type(d) == "table" and d.guild and d.guild == R.GuildName() and tonumber(d.t) or nil
 end
 
+-- Is the shared list any good? nil = never used Connect, else "ok", "old" (long since a /reload), "down" (Connect wasn't
+-- keeping the file fresh when the game read it) or "off" (it used to be there). Connect rewrites the file every 10 minutes.
+local loadedAt = R.Now()
+function R.CloudState()
+    local g = R.G()
+    if not g then return nil end
+    local t = R.CloudTime()
+    if not t then return type(GuildSyncData) ~= "table" and g.usedCloud and "off" or nil end
+    if loadedAt - t > 1800 then return "down", t end
+    return R.Now() - t > 4 * 3600 and "old" or "ok", t
+end
+
+function R.CloudWarning()
+    local state, t = R.CloudState()
+    if state == "down" then
+        return "The shared list hasn't synced since " .. date("%d %b %H:%M", t) .. ", so you can't see who other recruiters contacted since then. Wait a minute and type /reload. If this comes back, Connect isn't working."
+    elseif state == "off" then
+        return "Connect is off on this PC, so you only see what other recruiters did while you were both online. Open Connect.cmd to turn it on, or type /recruit noconnect if you don't want it."
+    end
+end
+
+-- The first whisper is held back while the list can't be trusted. Clicking again sends it.
+function R.CloudHold()
+    if R.cloudAccepted then return nil end
+    local why = R.CloudWarning()
+    if not why then return nil end
+    R.cloudAccepted = true
+    return "|cffff4444Not sent.|r " .. why .. " Click Whisper again to send anyway."
+end
+
 function R.CloudImport()
     local g, guild = R.G()
     if not g or not R.CanUse() then return end
+    if R.CloudTime() then g.usedCloud = true end
     R.cloudGuild = guild      -- the guild name is already gone when the game saves
     local rows, now = { A = {}, X = {}, D = {}, C = {} }, R.Now()
     eachShared(guild, function(kind, key, t, name, by)
@@ -271,6 +302,8 @@ function R.Hello()
     if greeted[guild] then return end
     greeted[guild] = true
     R.CloudImport()
+    local why = R.CloudWarning()
+    if why then R.Print("|cffff4444" .. why .. "|r") end
     push("Q;2", "GUILD")
 end
 

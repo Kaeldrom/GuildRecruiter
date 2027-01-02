@@ -2,7 +2,7 @@
 -- The same file ships in every addon that uses it; the newest version wins and they share one set of tabs.
 -- A page covers the content area to the right of the guild list. Blizzard's own display modes and fields are
 -- never written to, which keeps the window untainted.
-local VERSION = 2
+local VERSION = 4
 GuildTabs = GuildTabs or { version = 0, pages = {} }
 local T = GuildTabs
 if T.version >= VERSION then return end
@@ -272,7 +272,10 @@ T.PageMixin = Page
 
 -- def = { name =, frameName =, icon =, order =, tabs = { { key, label }, ... }, build = function(page) end,
 --         refresh = function(page) end, onShow = function(page) end,
---         onTab = function(page) end }   -- once the side tab exists
+--         onTab = function(page) end,   -- once the side tab exists
+--         tabOff = function(key) end,   -- true: leave this sub-tab out
+--         off = function() end }        -- true: no side tab at all
+-- top = true puts the side tab above Blizzard's instead of below them.
 -- A page with covers = "RosterTab" has no side tab of its own: it takes the place of what that Blizzard tab shows.
 -- coverOff() returning true leaves Blizzard's version up, with a button (backLabel, onBack) to return to ours.
 function T.NewPage(def)
@@ -318,7 +321,6 @@ function Page:Build()
     inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 22)
     self.inset = inset
 
-    local prev
     for _, t in ipairs(self.tabDefs) do
         local key = t[1]
         local b = CreateFrame("Button", nil, f, "PanelTopTabButtonTemplate")
@@ -327,9 +329,6 @@ function Page:Build()
             if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
             self:ShowTab(key)
         end)
-        if prev then b:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 1, 0)
-        else b:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 8, -2) end
-        prev = b
         self.tabs[key] = b
         if #self.tabDefs == 1 then b:Hide() end
 
@@ -351,7 +350,25 @@ function Page:Build()
     return f
 end
 
+-- Lays out the sub-tabs that are switched on. Returns key, or the first one that's on if key isn't.
+function Page:LayoutTabs(key)
+    local prev, first, found
+    for _, t in ipairs(self.tabDefs) do
+        local b = self.tabs[t[1]]
+        if self.tabOff and self.tabOff(t[1]) then b:Hide()
+        else
+            b:ClearAllPoints()
+            if prev then b:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 1, 0)
+            else b:SetPoint("BOTTOMLEFT", self.inset, "TOPLEFT", 8, -2) end
+            if #self.tabDefs > 1 then b:Show() end
+            prev, first, found = b, first or t[1], found or t[1] == key
+        end
+    end
+    return found and key or first or key
+end
+
 function Page:ShowTab(key)
+    key = self:LayoutTabs(key)
     self.tab = key
     for k, p in pairs(self.pages) do
         if k == key then p:Show() else p:Hide() end
@@ -444,26 +461,45 @@ function T.Cover()
     end
 end
 
--- Runs after Blizzard lays out its own side tabs: ours go below the last one, and only for your guild.
+-- Blizzard's other side tabs hang from the Chat tab, so moving that one moves them all.
+local function hangChat(under)
+    local host, chat = T.host, T.host.ChatTab
+    if not chat or T.chatUnder == under then return end
+    T.chatUnder = under
+    chat:ClearAllPoints()
+    if under then chat:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -20)
+    else chat:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, -36) end      -- where Blizzard has it
+end
+
+-- Runs after Blizzard lays out its own side tabs: ours go above the first or below the last, and only for your guild.
 function T.Place()
     local host = T.host
     local isGuild = host.GuildInfoTab and host.GuildInfoTab:IsShown()
     if not isGuild then T.Close() end
-    local last
+    local first, last
     for _, k in ipairs(SIDE_TABS) do if host[k] and host[k]:IsShown() then last = host[k] end end
     for _, p in ipairs(T.pages) do
         local b = p.sideTab
         if b then
-            if isGuild then
+            local off = p.off and p.off()
+            if off and T.current == p then T.Close() end
+            if isGuild and not off then
                 b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -20)
+                if not p.top then
+                    b:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -20)
+                    last = b
+                else
+                    if first then b:SetPoint("TOPLEFT", first, "BOTTOMLEFT", 0, -20)
+                    else b:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, -36) end
+                    first = b
+                end
                 b:Show()
-                last = b
             else
                 b:Hide()
             end
         end
     end
+    hangChat(first)
     if T.current then uncheckBlizzard() end
     T.Cover()
 end

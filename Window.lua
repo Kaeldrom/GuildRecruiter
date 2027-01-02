@@ -89,7 +89,7 @@ function UI.BuildFind(p)
         tt:AddLine("Looks for online players without a guild. The game returns about 50 players at a time, so when there are more, keep clicking to work through them.", 1, 1, 1, true)
     end)
 
-    local function sort(k) return function() R.sort = k; R.Refresh() end end
+    local function sort(k) return function() R.sort = k; R.Settle(); R.Refresh() end end
     header(p, 0, -29, 158, "Player", sort("name"))
     header(p, 158, -29, 52, "Level", sort("level"))
     header(p, 210, -29, 96, "Class", sort("class"))
@@ -220,11 +220,11 @@ function UI.RefreshFind(g)
     if w then
         parts[#parts + 1] = "This wave: " .. w.sent .. " whispered, " .. plural(w.replies, "reply", "replies") .. ", " .. w.joins .. " joined"
     end
-    local cloud = R.CloudTime()
-    if cloud then
-        parts[#parts + 1] = R.Now() - cloud > 2 * 86400 and "|cffff9933Connect hasn't synced since " .. date("%d %b", cloud) .. "|r"
-            or "Shared list from " .. date("%H:%M", cloud)
-    end
+    local state, cloud = R.CloudState()
+    if state == "down" then table.insert(parts, 1, "|cffff4444Shared list NOT syncing since " .. date("%d %b %H:%M", cloud) .. "|r")
+    elseif state == "off" then table.insert(parts, 1, "|cffff4444Connect is off|r")
+    elseif state == "old" then parts[#parts + 1] = "|cffff9933Shared list from " .. date("%H:%M", cloud) .. ", /reload for the latest|r"
+    elseif state then parts[#parts + 1] = "Shared list from " .. date("%H:%M", cloud) end
     R.page.foot:SetText(table.concat(parts, "  -  "))
 end
 

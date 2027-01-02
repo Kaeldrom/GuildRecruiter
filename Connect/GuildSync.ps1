@@ -11,7 +11,7 @@
 # It lives in %LOCALAPPDATA%\GuildSync and starts with Windows (Task Manager > Startup apps shows it).
 param([string]$Command = 'connect', [string]$Code = '', [switch]$Quiet)
 
-$Version = 1
+$Version = 2
 $ErrorActionPreference = 'Stop'
 $Url = 'https://guild-sync.guild-tools-eu.workers.dev'
 $Dir = Join-Path $env:LOCALAPPDATA 'GuildSync'
@@ -55,6 +55,21 @@ function Save-Text([string]$Path, [string]$Text) {
             return
         } catch { if ($i -ge 5) { throw }; Start-Sleep -Milliseconds 300 }
     }
+}
+
+# A Windows notification, so a broken connection doesn't go unnoticed. It stays in the notification list if a game hides it.
+function Send-Alert([string]$Title, [string]$Text) {
+    Write-Log "Told you: $Title"
+    if ($env:GUILDSYNC_TEST_DIR) { return }
+    try {
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+        $x = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $x.LoadXml('<toast scenario="reminder"><visual><binding template="ToastGeneric"><text>' + [Security.SecurityElement]::Escape($Title) + '</text><text>' +
+            [Security.SecurityElement]::Escape($Text) + '</text></binding></visual><actions><action content="OK" arguments="ok" activationType="system"/></actions></toast>')
+        $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show((New-Object Windows.UI.Notifications.ToastNotification $x))
+    } catch { Write-Log "Couldn't show a notification: $($_.Exception.Message)" }
 }
 
 # ------------------------------------------------------------- settings: the code is encrypted for this Windows user
@@ -267,7 +282,7 @@ function Start-Loop {
     $turnFile = Join-Path $Dir 'turn.txt'
     Save-Text $turnFile $turn
     try { if (-not $mutex.WaitOne(60000)) { return } } catch [Threading.AbandonedMutexException] { }
-    $stamp = ''; $next = 0; $fails = 0; $state = $null; $config = $null
+    $stamp = ''; $next = 0; $fails = 0; $told = $false; $state = $null; $config = $null
     Write-Log "Started, version $Version"
     while ($true) {
         try {
@@ -284,16 +299,24 @@ function Start-Loop {
             if ($now -ne $stamp -and $fails -eq 0 -or (Get-Now) -ge $next) {
                 [void](Sync-Guild $config $state)
                 $stamp = $now; $fails = 0; $next = (Get-Now) + 120
+                if ($told) { $told = $false; Send-Alert 'Guild Recruiter is syncing again' 'The shared list is up to date. Type /reload in the game to get it.' }
             }
         } catch {
             $fails++
             if ("$_" -match 'server:401') {
                 Write-Log 'This code was cancelled, so Connect has been turned off.'
+                Send-Alert 'Guild Recruiter Connect is off' 'Your code was cancelled, so you no longer see who other recruiters have contacted.'
                 Remove-Everything $config.AddOns
                 break
             }
             if ($fails -le 3) { Write-Log "Problem, will try again: $($_.Exception.Message)" }
-            $next = (Get-Now) + [Math]::Min(600, 30 * [Math]::Pow(2, $fails - 1))
+            # The fifth failure in a row is about 8 minutes in: long enough not to be a hiccup. Then again every 4 hours.
+            if ($fails % 24 -eq 5) {
+                $told = $true
+                $what = if ("$_" -match 'server:') { 'The server is having a problem.' } else { "Your PC can't reach the server." }
+                Send-Alert 'Guild Recruiter has stopped syncing' "$what Go easy on recruiting whispers: you can't see who the others have contacted. I'll say when it works again."
+            }
+            $next = (Get-Now) + $(if ($env:GUILDSYNC_TEST_DIR) { 1 } else { [Math]::Min(600, 30 * [Math]::Pow(2, $fails - 1)) })
             $config = $null      # read everything from disk again
         }
         Start-Sleep -Seconds $(if ($env:GUILDSYNC_TEST_DIR) { 1 } else { 10 })
@@ -304,7 +327,8 @@ function Start-Loop {
 switch ($Command) {
     'connect' { Connect-Guild }
     'run' { Start-Loop }
+    'alert' { Send-Alert 'Guild Recruiter: test' 'This is what you will see if the shared list stops syncing.' }
     'once' { $c = Read-Config; $r = Sync-Guild $c (Read-State $c.Guild); "Sent $($r.Sent), received $($r.Got)" }
     'remove' { $c = Read-Config; Remove-Everything $c.AddOns }
-    default { "Use: connect, run, once or remove" }
+    default { "Use: connect, run, once, alert or remove" }
 }

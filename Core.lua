@@ -283,6 +283,8 @@ function R.Query(q)
     local s = q.min .. "-" .. q.max
     if q.class and q.class ~= "" then s = s .. ' c-"' .. q.class .. '"' end
     if q.zone and q.zone ~= "" then s = s .. ' z-"' .. q.zone .. '"' end
+    if q.race then s = s .. ' r-"' .. q.race .. '"' end
+    if q.name then s = s .. ' n-"' .. q.name .. '"' end
     return s
 end
 
@@ -332,17 +334,51 @@ function R.Search()
     return true
 end
 
+-- The races /who can find: our side's usual four, plus any others seen in results.
+R.races = {}
+function R.Races()
+    local out, have = {}, {}
+    local function add(n) if n and n ~= "" and not have[n] then have[n] = true; out[#out + 1] = n end end
+    local horde = UnitFactionGroup and UnitFactionGroup("player") == "Horde"
+    for _, r in ipairs(horde and { { 2, "Orc" }, { 5, "Undead" }, { 6, "Tauren" }, { 8, "Troll" } }
+        or { { 1, "Human" }, { 3, "Dwarf" }, { 4, "Night Elf" }, { 7, "Gnome" } }) do
+        local info = C_CreatureInfo and C_CreatureInfo.GetRaceInfo and C_CreatureInfo.GetRaceInfo(r[1])
+        add(info and info.raceName or r[2])
+    end
+    local seen = {}
+    for n in pairs(R.races) do seen[#seen + 1] = n end
+    table.sort(seen)
+    for _, n in ipairs(seen) do add(n) end
+    return out
+end
+
 -- A full page of results means there are more people: queue narrower searches for the next clicks.
+-- By level, then race, then letters in the name. Never by class, so every page has all classes in it.
 function R.Split(q)
+    local out = {}
+    local function narrow(k, v, k2, v2)
+        local n = {}
+        for a, b in pairs(q) do n[a] = b end
+        n[k] = v
+        if k2 then n[k2] = v2 end
+        out[#out + 1] = n
+    end
     if q.max > q.min then
         local mid = math.floor((q.min + q.max) / 2)
-        return { { min = q.min, max = mid, class = q.class, zone = q.zone }, { min = mid + 1, max = q.max, class = q.class, zone = q.zone } }
-    elseif not q.class or q.class == "" then
-        local out = {}
-        for _, c in ipairs(R.Classes()) do out[#out + 1] = { min = q.min, max = q.max, class = c, zone = q.zone } end
-        return out
+        narrow("min", q.min, "max", mid)
+        narrow("min", mid + 1, "max", q.max)
+    elseif not q.race then
+        for _, r in ipairs(R.Races()) do narrow("race", r) end
+    elseif not q.name then
+        for _, v in ipairs({ "a", "e", "i", "o", "u" }) do narrow("name", v) end
     end
-    return {}
+    return out
+end
+
+-- Anyone without a Whisper button goes below those with one. Only done when a search comes in or a
+-- heading is clicked, so rows don't move under the mouse while whispering.
+function R.Settle()
+    for _, f in pairs(R.found) do f.low = f.sent and 2 or f.failed and 1 or 0 end
 end
 
 function R.OnWho()
@@ -358,6 +394,7 @@ function R.OnWho()
         local w = C_FriendList.GetWhoInfo(i)
         if type(w) == "table" and safe(w.fullName) and w.fullName ~= "" and safe(w.fullGuildName) then
             local key = R.Key(w.fullName)
+            if safe(w.raceStr) and w.raceStr and w.raceStr ~= "" then R.races[w.raceStr] = true end
             if w.fullGuildName == "" then
                 if not R.found[key] then fresh = fresh + 1 end
                 R.found[key] = { name = R.Short(w.fullName), lvl = safe(w.level) and w.level or 0, class = safe(w.filename) and w.filename or nil,
@@ -370,6 +407,7 @@ function R.OnWho()
     if shown >= R.WHO_CAP or total > shown then
         for _, s in ipairs(R.Split(q)) do R.queue[#R.queue + 1] = s end
     end
+    R.Settle()
     R.searched = true
     R.note = fresh .. (fresh == 1 and " new player" or " new players") .. " without a guild from the last search"
     R.Refresh()
@@ -390,6 +428,7 @@ function R.Candidates()
     end
     local s = R.sort or "level"
     table.sort(out, function(a, b)
+        if (a.low or 0) ~= (b.low or 0) then return (a.low or 0) < (b.low or 0) end
         if s == "level" and a.lvl ~= b.lvl then return a.lvl > b.lvl end
         if s == "class" and a.className ~= b.className then return a.className < b.className end
         if s == "zone" and a.zone ~= b.zone then return a.zone < b.zone end
@@ -415,6 +454,7 @@ function R.Whisper(f)
     local why = taken(g, f.name)
     local by = not why and R.ClaimedBy and R.ClaimedBy(R.Key(f.name))
     if by then why = by .. " is already whispering " .. f.name .. "." end
+    why = why or R.CloudHold and R.CloudHold()
     if why then R.Print(why) return false end
     if not R.HasPeers or not R.HasPeers() then return R.Deliver(f) end
     f.claim = true
@@ -750,6 +790,9 @@ SlashCmdList.GUILDRECRUITER = function(msg)
     local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
     if cmd:lower() == "allow" and rest ~= "" then
         R.Print(R.Allow(rest) and (rest .. " can be messaged again.") or ("No record of " .. rest .. "."))
+    elseif cmd:lower() == "noconnect" then
+        local g = R.G()
+        if g then g.usedCloud = nil; R.Print("OK, no more reminders about Connect.") R.Refresh() end
     elseif cmd == "" then
         if R.Locked() then return end
         local ok, why = R.page:OpenWindow()

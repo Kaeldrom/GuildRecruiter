@@ -1,3 +1,13 @@
+## 1.3.0-beta1 - 2027-01-02
+
+- **You're told when the shared list stops syncing**: Connect shows a Windows notification after about 8 minutes of trouble, and another when it works again.
+- **In the game too**: a red warning when you log in and at the bottom of Find players. The first whisper is held back until you click again, so nobody gets messaged twice by accident.
+
+## 1.2.2 - 2026-12-28
+
+- **All classes together**: **Search more** no longer goes through one class at a time. Busy levels are now split by race and name instead, so each search shows every class.
+- **Whisper buttons first**: after each search, players you can still whisper are at the top of the list, and the ones you've already messaged are at the bottom.
+
 ## 1.2.1 - 2026-12-28
 
 - **Never contact** only stops recruiting messages. The page now has a **Whisper** button, so you can still talk to people on it yourself, and the wording says so.
